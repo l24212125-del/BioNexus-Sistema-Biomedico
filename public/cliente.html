@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Mi Portal Clínico - BioNexus</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    /* Modal de Pasarela de Pago con Tarjeta */
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(44, 34, 30, 0.65);
+      z-index: 1000;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .modal-overlay.activo {
+      display: flex;
+    }
+    .modal-tarjeta {
+      background: #fffdf9;
+      border: 1px solid #d6c7b2;
+      border-radius: 16px;
+      width: 100%;
+      max-width: 460px;
+      padding: 28px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+    }
+    .tarjeta-preview {
+      background: linear-gradient(135deg, #5c4033 0%, #3e2723 100%);
+      color: #fffdf9;
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 20px;
+      box-shadow: 0 8px 20px rgba(62, 39, 35, 0.25);
+    }
+    .tarjeta-chip {
+      width: 38px;
+      height: 26px;
+      background: linear-gradient(135deg, #e6d9c6, #c7b59f);
+      border-radius: 5px;
+      margin-bottom: 16px;
+    }
+    .tarjeta-numero-vista {
+      font-family: monospace;
+      font-size: 1.25rem;
+      letter-spacing: 2px;
+      margin-bottom: 16px;
+    }
+    .tarjeta-footer-vista {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.82rem;
+      text-transform: uppercase;
+      opacity: 0.9;
+    }
+    .grid-card-inputs {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .grid-card-inputs input {
+      width: 100%;
+    }
+    .fila-dos {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div id="navbar-container"></div>
+
+  <div class="container">
+    <div id="caja-mensaje" class="alerta-banner"></div>
+
+    <!-- Resumen de Pago Pendiente -->
+    <div class="card" id="card-pagos" style="display:none; border-left: 5px solid #5c4033;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+        <div>
+          <h3>Saldo Pendiente de Estudios Agendados</h3>
+          <p>Tienes estudios pendientes de pago por un total de: <strong style="font-size:1.3rem; color:#3e2723;" id="total-pendiente">$0.00 MXN</strong></p>
+        </div>
+        <div class="form-inline">
+          <select id="metodo-pago-pendiente">
+            <option value="Tarjeta Crédito / Débito">Tarjeta Crédito / Débito</option>
+            <option value="Transferencia SPEI">Transferencia SPEI</option>
+          </select>
+          <button onclick="iniciarPagoPendientes()" class="btn btn-success">Pagar Total Ahora</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Mis Exámenes y Resultados -->
+    <div class="card">
+      <h3>Mis Exámenes Clínicos y Resultados</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Folio</th>
+            <th>Estudio Clínico</th>
+            <th>Cita / Toma</th>
+            <th>Estado</th>
+            <th>Entrega / Resultado</th>
+            <th>Pago</th>
+            <th>Descarga</th>
+          </tr>
+        </thead>
+        <tbody id="tbody-mis-estudios"></tbody>
+      </table>
+    </div>
+
+    <!-- Solicitar Nuevas Pruebas y Agendar Cita -->
+    <div class="card">
+      <h3>Solicitar Nuevas Pruebas y Agendar Toma de Muestra</h3>
+      <form id="form-agendar" style="display:flex; flex-direction:column; gap:16px;">
+        <div>
+          <label style="font-weight:700; display:block; margin-bottom:8px;">1. Selecciona los estudios que deseas realizarte:</label>
+          <div id="lista-catalogo-checks" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap:10px;"></div>
+        </div>
+
+        <div class="form-inline">
+          <div>
+            <label style="display:block; font-size:0.85rem; font-weight:600;">Fecha de Cita</label>
+            <input type="date" name="fecha_cita" required>
+          </div>
+          <div>
+            <label style="display:block; font-size:0.85rem; font-weight:600;">Hora de Toma</label>
+            <input type="time" name="hora_cita" required>
+          </div>
+          <div style="flex:1; min-width:220px;">
+            <label style="display:block; font-size:0.85rem; font-weight:600;">Razón Médica / Indicaciones</label>
+            <input type="text" name="razon_medica" placeholder="Ej. Chequeo general, orden médica..." style="width:100%;">
+          </div>
+        </div>
+
+        <div style="background:#f3ece1; padding:14px; border-radius:9px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+          <div>
+            <span style="font-weight:600;">Total Estimado:</span>
+            <strong id="total-nuevo" style="font-size:1.35rem; color:#3e2723; margin-left:8px;">$0.00 MXN</strong>
+          </div>
+          <div class="form-inline">
+            <label style="font-size:0.9rem; font-weight:600;">
+              <input type="checkbox" id="pagar_ahora" checked> Pagar en este momento
+            </label>
+            <select id="metodo_pago_nuevo" name="metodo_pago">
+              <option value="Tarjeta Crédito / Débito">Tarjeta Crédito / Débito</option>
+              <option value="Pago en Sucursal">Pagar al llegar a Sucursal</option>
+            </select>
+            <button type="submit" class="btn btn-primary">Confirmar Cita y Pruebas</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL DE PAGO CON TARJETA -->
+  <div id="modal-pago-tarjeta" class="modal-overlay">
+    <div class="modal-tarjeta">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+        <h3 style="margin:0; color:#3e2723;">Pago Seguro con Tarjeta</h3>
+        <button type="button" onclick="cerrarModalTarjeta()" style="background:none; border:none; font-size:1.3rem; cursor:pointer; color:#6d5c53;">✕</button>
+      </div>
+
+      <!-- Vista previa dinámica de la tarjeta -->
+      <div class="tarjeta-preview">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <div class="tarjeta-chip"></div>
+          <span id="marca-tarjeta" style="font-weight:800; letter-spacing:1px;">VISA / MC</span>
+        </div>
+        <div class="tarjeta-numero-vista" id="vista-num-tarjeta">•••• •••• •••• ••••</div>
+        <div class="tarjeta-footer-vista">
+          <div>
+            <small style="font-size:0.65rem; display:block;">Titular</small>
+            <span id="vista-titular">NOMBRE DEL TITULAR</span>
+          </div>
+          <div>
+            <small style="font-size:0.65rem; display:block;">Expira</small>
+            <span id="vista-expira">MM/AA</span>
+          </div>
+        </div>
+      </div>
+
+      <form id="form-datos-tarjeta" class="grid-card-inputs">
+        <div>
+          <label style="font-size:0.83rem; font-weight:600;">Nombre del Titular (como aparece en la tarjeta)</label>
+          <input type="text" id="card-titular" placeholder="Ej. SOFIA RAMIREZ" required oninput="actualizarVistaTarjeta()">
+        </div>
+        <div>
+          <label style="font-size:0.83rem; font-weight:600;">Número de Tarjeta (16 dígitos)</label>
+          <input type="text" id="card-numero" maxlength="19" placeholder="4532 0151 1283 0366" required oninput="formatearNumeroTarjeta(this)">
+        </div>
+        <div class="fila-dos">
+          <div>
+            <label style="font-size:0.83rem; font-weight:600;">Vencimiento (MM/AA)</label>
+            <input type="text" id="card-expira" maxlength="5" placeholder="08/29" required oninput="formatearExpiracion(this)">
+          </div>
+          <div>
+            <label style="font-size:0.83rem; font-weight:600;">Código de Seguridad (CVV)</label>
+            <input type="password" id="card-cvv" maxlength="4" placeholder="•••" required>
+          </div>
+        </div>
+
+        <div style="background:#f3ece1; padding:10px 14px; border-radius:8px; display:flex; justify-content:space-between; align-items:center; margin-top:4px;">
+          <span>Total a cargar:</span>
+          <strong id="monto-modal-tarjeta" style="font-size:1.2rem; color:#3e2723;">$0.00 MXN</strong>
+        </div>
+
+        <button type="submit" id="btn-procesar-tarjeta" class="btn btn-success" style="width:100%; padding:12px; font-size:1rem;">
+          Autorizar Pago Ahora
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <script src="navegacion.js"></script>
+  <script>
+    let ordenesPendientesIds = [];
+    let totalPendienteActual = 0;
+    let accionPagoPendiente = null; // 'nuevo' | 'pendientes'
+    let datosCitaTemporal = null;
+
+    async function cargarPortalCliente() {
+      const res = await fetch('/api/cliente/mis-estudios');
+      if (!res.ok) return;
+      const data = await res.json();
+
+      document.getElementById('lista-catalogo-checks').innerHTML = data.catalogo.map(c => `
+        <label style="border:1px solid #d6c7b2; background:#faf7f2; padding:12px; border-radius:8px; cursor:pointer; display:flex; gap:10px; align-items:flex-start;">
+          <input type="checkbox" class="chk-estudio" value="${c.id_estudio}" data-precio="${c.precio}" onchange="calcularTotalNuevo()" style="margin-top:4px;">
+          <div>
+            <strong>${c.nombre_estudio}</strong><br>
+            <small>${c.area_clinica} • ${c.preparacion}</small><br>
+            <strong style="color:#5c4033;">$${parseFloat(c.precio).toFixed(2)} MXN</strong>
+          </div>
+        </label>
+      `).join('');
+
+      const pendientes = data.ordenes.filter(o => o.estado_pago === 'Pendiente');
+      ordenesPendientesIds = pendientes.map(o => o.id_orden);
+      if (pendientes.length > 0) {
+        totalPendienteActual = pendientes.reduce((acc, o) => acc + parseFloat(o.total_pagar), 0);
+        document.getElementById('card-pagos').style.display = 'block';
+        document.getElementById('total-pendiente').textContent = `$${totalPendienteActual.toFixed(2)} MXN`;
+      } else {
+        totalPendienteActual = 0;
+        document.getElementById('card-pagos').style.display = 'none';
+      }
+
+      const tbody = document.getElementById('tbody-mis-estudios');
+      tbody.innerHTML = data.ordenes.length === 0
+        ? '<tr><td colspan="7">Aún no tienes estudios registrados. Agenda tu primera cita abajo.</td></tr>'
+        : data.ordenes.map(o => `
+          <tr>
+            <td><strong>#BNX-${o.id_orden}</strong></td>
+            <td>${o.nombre_estudio}<br><small>${o.area_clinica}</small></td>
+            <td>${new Date(o.fecha_cita).toLocaleDateString()} ${o.hora_cita.slice(0,5)}</td>
+            <td><strong>${o.estado}</strong></td>
+            <td>
+              ${o.estado === 'Listo'
+                ? `<span class="texto-ok">Resultado disponible:</span><br><small>${o.resultado_texto || ''}</small>`
+                : `Listo el: <strong>${new Date(o.fecha_estimada_entrega).toLocaleString()}</strong>`}
+            </td>
+            <td class="${o.estado_pago === 'Pagado' ? 'texto-ok' : 'texto-critico'}">
+              ${o.estado_pago} ($${parseFloat(o.total_pagar).toFixed(2)})<br>
+              <small>${o.metodo_pago || ''}</small>
+            </td>
+            <td>
+              ${o.estado === 'Listo'
+                ? `<a href="/api/estudios/descargar/${o.id_orden}" target="_blank" class="btn btn-primary" style="padding:5px 10px; font-size:0.82rem;">Descargar Estudio</a>`
+                : '<small>En espera</small>'}
+            </td>
+          </tr>
+        `).join('');
+    }
+
+    function calcularTotalNuevo() {
+      let total = 0;
+      document.querySelectorAll('.chk-estudio:checked').forEach(chk => {
+        total += parseFloat(chk.dataset.precio);
+      });
+      document.getElementById('total-nuevo').textContent = `$${total.toFixed(2)} MXN`;
+      return total;
+    }
+
+    // Funciones de formato visual de tarjeta
+    function formatearNumeroTarjeta(input) {
+      let limpio = input.value.replace(/\D/g, '').slice(0, 16);
+      let grupos = limpio.match(/.{1,4}/g);
+      input.value = grupos ? grupos.join(' ') : '';
+      document.getElementById('vista-num-tarjeta').textContent = input.value || '•••• •••• •••• ••••';
+
+      const marca = document.getElementById('marca-tarjeta');
+      if (limpio.startsWith('4')) marca.textContent = 'VISA';
+      else if (limpio.startsWith('5')) marca.textContent = 'MASTERCARD';
+      else if (limpio.startsWith('3')) marca.textContent = 'AMEX';
+      else marca.textContent = 'TARJETA';
+    }
+
+    function formatearExpiracion(input) {
+      let limpio = input.value.replace(/\D/g, '').slice(0, 4);
+      if (limpio.length >= 3) {
+        input.value = limpio.slice(0, 2) + '/' + limpio.slice(2);
+      } else {
+        input.value = limpio;
+      }
+      document.getElementById('vista-expira').textContent = input.value || 'MM/AA';
+    }
+
+    function actualizarVistaTarjeta() {
+      const val = document.getElementById('card-titular').value.trim();
+      document.getElementById('vista-titular').textContent = val ? val.toUpperCase() : 'NOMBRE DEL TITULAR';
+    }
+
+    function abrirModalTarjeta(monto, tipoAccion) {
+      accionPagoPendiente = tipoAccion;
+      document.getElementById('monto-modal-tarjeta').textContent = `$${monto.toFixed(2)} MXN`;
+      document.getElementById('modal-pago-tarjeta').classList.add('activo');
+    }
+
+    function cerrarModalTarjeta() {
+      document.getElementById('modal-pago-tarjeta').classList.remove('activo');
+      document.getElementById('form-datos-tarjeta').reset();
+      document.getElementById('vista-num-tarjeta').textContent = '•••• •••• •••• ••••';
+      document.getElementById('vista-titular').textContent = 'NOMBRE DEL TITULAR';
+      document.getElementById('vista-expira').textContent = 'MM/AA';
+    }
+
+    // Enviar cita nueva
+    document.getElementById('form-agendar').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const estudios_ids = Array.from(document.querySelectorAll('.chk-estudio:checked')).map(c => c.value);
+      if (estudios_ids.length === 0) {
+        mostrarMensaje('error', 'Selecciona al menos un estudio clínico para continuar.');
+        return;
+      }
+
+      const fd = new FormData(e.target);
+      const pagarAhora = document.getElementById('pagar_ahora').checked;
+      const metodo = fd.get('metodo_pago');
+      const total = calcularTotalNuevo();
+
+      datosCitaTemporal = {
+        estudios_ids,
+        fecha_cita: fd.get('fecha_cita'),
+        hora_cita: fd.get('hora_cita'),
+        razon_medica: fd.get('razon_medica'),
+        pagar_ahora: pagarAhora,
+        metodo_pago: metodo
+      };
+
+      // Si eligió pagar ahora con tarjeta, abrir el modal de tarjeta antes de guardar
+      if (pagarAhora && metodo.includes('Tarjeta')) {
+        abrirModalTarjeta(total, 'nuevo');
+        return;
+      }
+
+      await enviarAgendamiento(datosCitaTemporal);
+    });
+
+    // Botón de pagar saldo pendiente
+    function iniciarPagoPendientes() {
+      const metodo = document.getElementById('metodo-pago-pendiente').value;
+      if (metodo.includes('Tarjeta')) {
+        abrirModalTarjeta(totalPendienteActual, 'pendientes');
+      } else {
+        procesarPagoPendientesServidor(metodo);
+      }
+    }
+
+    // Confirmar cobro dentro del modal de tarjeta
+    document.getElementById('form-datos-tarjeta').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const numLimpio = document.getElementById('card-numero').value.replace(/\s/g, '');
+      if (numLimpio.length < 15) {
+        alert('Ingresa un número de tarjeta válido (15 o 16 dígitos).');
+        return;
+      }
+
+      const ultimos4 = numLimpio.slice(-4);
+      const marca = document.getElementById('marca-tarjeta').textContent;
+      const etiquetaPago = `${marca} •••• ${ultimos4}`;
+
+      const btn = document.getElementById('btn-procesar-tarjeta');
+      btn.disabled = true;
+      btn.textContent = 'Procesando pago...';
+
+      setTimeout(async () => {
+        btn.disabled = false;
+        btn.textContent = 'Autorizar Pago Ahora';
+        cerrarModalTarjeta();
+
+        if (accionPagoPendiente === 'nuevo' && datosCitaTemporal) {
+          datosCitaTemporal.pagar_ahora = true;
+          datosCitaTemporal.metodo_pago = etiquetaPago;
+          await enviarAgendamiento(datosCitaTemporal);
+        } else if (accionPagoPendiente === 'pendientes') {
+          await procesarPagoPendientesServidor(etiquetaPago);
+        }
+      }, 700);
+    });
+
+    async function enviarAgendamiento(payload) {
+      const res = await fetch('/api/cliente/agendar', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const json = await res.json();
+      if (res.ok) {
+        mostrarMensaje('exito', json.mensaje);
+        document.getElementById('form-agendar').reset();
+        calcularTotalNuevo();
+        cargarPortalCliente();
+      } else {
+        mostrarMensaje('error', json.error);
+      }
+    }
+
+    async function procesarPagoPendientesServidor(metodoPago) {
+      const res = await fetch('/api/cliente/pagar', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ordenes_ids: ordenesPendientesIds, metodo_pago: metodoPago })
+      });
+      const json = await res.json();
+      if (res.ok) {
+        mostrarMensaje('exito', json.mensaje);
+        cargarPortalCliente();
+      } else {
+        mostrarMensaje('error', json.error);
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', cargarPortalCliente);
+  </script>
+</body>
+</html>
