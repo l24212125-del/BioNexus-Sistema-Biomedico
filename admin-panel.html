@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Panel Administrativo - BioNexus</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="navbar-container"></div>
+
+  <div class="container">
+    <div id="caja-mensaje" class="alerta-banner"></div>
+
+    <!-- 1. Búsqueda de Laboratoristas y Sueldos -->
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+        <h3>Personal de Laboratorio y Nómina (Sueldos)</h3>
+        <input type="text" id="buscador-personal" placeholder="Buscar laboratorista, puesto o sucursal..." style="width:320px;">
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Nombre / Correo</th>
+            <th>Rol</th>
+            <th>Puesto</th>
+            <th>Sucursal</th>
+            <th>Sueldo Mensual (MXN)</th>
+            <th>Acción</th>
+          </tr>
+        </thead>
+        <tbody id="tbody-sueldos"></tbody>
+      </table>
+    </div>
+
+    <!-- 2. Historial de Pacientes con Buscador -->
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+        <h3>Directorio e Historial de Pacientes</h3>
+        <input type="text" id="buscador-pacientes" placeholder="Buscar paciente por nombre, correo o teléfono..." style="width:320px;">
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Nombre Completo</th>
+            <th>Correo / Teléfono</th>
+            <th>Tipo Sangre</th>
+            <th>Alergias</th>
+            <th>Fecha Registro</th>
+          </tr>
+        </thead>
+        <tbody id="tbody-pacientes-admin"></tbody>
+      </table>
+    </div>
+
+    <!-- 3. Historial Global de Pruebas Realizadas -->
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+        <h3>Historial Global de Pruebas Clínicas</h3>
+        <input type="text" id="buscador-historial" placeholder="Buscar por prueba, paciente, laboratorista o fecha..." style="width:340px;">
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Folio</th>
+            <th>Paciente</th>
+            <th>Prueba / Razón Médica</th>
+            <th>Atendido por</th>
+            <th>Fecha Toma</th>
+            <th>Pago</th>
+            <th>Estado</th>
+          </tr>
+        </thead>
+        <tbody id="tbody-historial-admin"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script src="navegacion.js"></script>
+  <script>
+    let personalCache = [];
+    let pacientesCache = [];
+    let historialCache = [];
+
+    async function cargarPanelAdmin() {
+      const [resUsers, resLab] = await Promise.all([
+        fetch('/api/usuarios'),
+        fetch('/api/lab/datos')
+      ]);
+
+      if (resUsers.ok) {
+        const users = await resUsers.json();
+        personalCache = users.filter(u => u.rol !== 'cliente');
+        renderizarPersonal(personalCache);
+      }
+
+      if (resLab.ok) {
+        const data = await resLab.json();
+        pacientesCache = data.pacientes;
+        historialCache = data.ordenes;
+        renderizarPacientes(pacientesCache);
+        renderizarHistorial(historialCache);
+      }
+    }
+
+    function renderizarPersonal(lista) {
+      document.getElementById('tbody-sueldos').innerHTML = lista.map(u => `
+        <tr>
+          <td><strong>${u.nombre}</strong><br><small>${u.correo}</small></td>
+          <td>${u.rol.toUpperCase()}</td>
+          <td><input type="text" id="puesto-${u.id_usuario}" value="${u.puesto || ''}" style="width:150px;"></td>
+          <td><input type="text" id="sucursal-${u.id_usuario}" value="${u.sucursal || 'Sucursal Zona Río'}" style="width:150px;"></td>
+          <td><input type="number" step="0.01" id="sueldo-${u.id_usuario}" value="${u.sueldo_mensual || 0}" style="width:120px;"></td>
+          <td>
+            <button onclick="guardarSueldo(${u.id_usuario})" class="btn btn-primary" style="padding:5px 10px;">Guardar</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    async function guardarSueldo(id) {
+      const payload = {
+        puesto: document.getElementById(`puesto-${id}`).value,
+        sucursal: document.getElementById(`sucursal-${id}`).value,
+        sueldo_mensual: document.getElementById(`sueldo-${id}`).value
+      };
+      const res = await fetch(`/api/usuarios/${id}/sueldo`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const json = await res.json();
+      if (res.ok) mostrarMensaje('exito', json.mensaje);
+    }
+
+    function renderizarPacientes(lista) {
+      document.getElementById('tbody-pacientes-admin').innerHTML = lista.map(p => `
+        <tr>
+          <td>${p.id_paciente}</td>
+          <td><strong>${p.nombre_completo}</strong></td>
+          <td>${p.correo}<br><small>${p.telefono || 'Sin teléfono'}</small></td>
+          <td>${p.tipo_sangre || 'N/E'}</td>
+          <td>${p.alergias || 'Ninguna'}</td>
+          <td>${new Date(p.creado_en).toLocaleDateString()}</td>
+        </tr>
+      `).join('');
+    }
+
+    function renderizarHistorial(lista) {
+      document.getElementById('tbody-historial-admin').innerHTML = lista.map(o => `
+        <tr>
+          <td><strong>#BNX-${o.id_orden}</strong></td>
+          <td>${o.paciente}</td>
+          <td>${o.nombre_estudio}<br><small>${o.razon_medica}</small></td>
+          <td>${o.laboratorista || 'Por asignar'}</td>
+          <td>${o.fecha_toma ? new Date(o.fecha_toma).toLocaleString() : new Date(o.fecha_cita).toLocaleDateString()}</td>
+          <td>${o.estado_pago} ($${parseFloat(o.total_pagar).toFixed(2)})</td>
+          <td class="${o.estado === 'Listo' ? 'texto-ok' : 'texto-critico'}">${o.estado}</td>
+        </tr>
+      `).join('');
+    }
+
+    // Buscadores en tiempo real
+    document.getElementById('buscador-personal').addEventListener('keyup', (e) => {
+      const q = e.target.value.toLowerCase();
+      renderizarPersonal(personalCache.filter(u =>
+        u.nombre.toLowerCase().includes(q) ||
+        (u.puesto || '').toLowerCase().includes(q) ||
+        (u.sucursal || '').toLowerCase().includes(q)
+      ));
+    });
+
+    document.getElementById('buscador-pacientes').addEventListener('keyup', (e) => {
+      const q = e.target.value.toLowerCase();
+      renderizarPacientes(pacientesCache.filter(p =>
+        p.nombre_completo.toLowerCase().includes(q) ||
+        p.correo.toLowerCase().includes(q) ||
+        (p.telefono || '').toLowerCase().includes(q)
+      ));
+    });
+
+    document.getElementById('buscador-historial').addEventListener('keyup', (e) => {
+      const q = e.target.value.toLowerCase();
+      renderizarHistorial(historialCache.filter(o =>
+        o.paciente.toLowerCase().includes(q) ||
+        o.nombre_estudio.toLowerCase().includes(q) ||
+        (o.laboratorista || '').toLowerCase().includes(q) ||
+        (o.razon_medica || '').toLowerCase().includes(q)
+      ));
+    });
+
+    document.addEventListener('DOMContentLoaded', cargarPanelAdmin);
+  </script>
+</body>
+</html>

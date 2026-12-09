@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Equipos y Mantenimientos - BioNexus</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="navbar-container"></div>
+
+  <div class="container">
+    <div id="caja-mensaje" class="alerta-banner"></div>
+
+    <!-- Alta de Equipos (Solo Admin) -->
+    <div class="card solo-admin">
+      <h3>Registrar Nuevo Equipo Biomédico</h3>
+      <form id="form-nuevo-equipo" class="form-inline">
+        <input type="text" name="nombre_equipo" placeholder="Nombre equipo (ej. Centrífuga)" required>
+        <input type="text" name="marca" placeholder="Marca (ej. Mindray)" required>
+        <input type="text" name="modelo" placeholder="Modelo (ej. BS-240)" required>
+        <input type="text" name="num_serie" placeholder="Número de Serie" required>
+        <input type="text" name="sucursal" placeholder="Sucursal (ej. Sucursal Zona Río)" required>
+        <div>
+          <small style="display:block;">Próximo Mant.</small>
+          <input type="date" name="proximo_mant" required>
+        </div>
+        <button type="submit" class="btn btn-primary">Agregar Equipo</button>
+      </form>
+    </div>
+
+    <!-- Registrar Mantenimiento Preventivo o Correctivo (Solo Admin) -->
+    <div class="card solo-admin">
+      <h3>Registrar Mantenimiento y Generar Certificado</h3>
+      <form id="form-mantenimiento" class="form-inline">
+        <select id="select-equipo-mant" name="id_equipo" required style="min-width:240px;"></select>
+        <select name="tipo_mant" required>
+          <option value="Preventivo">Mantenimiento Preventivo</option>
+          <option value="Correctivo">Mantenimiento Correctivo</option>
+          <option value="Calibración">Calibración</option>
+        </select>
+        <input type="text" name="tecnico_responsable" placeholder="Ingeniero / Técnico" required>
+        <div>
+          <small style="display:block;">Fecha Servicio</small>
+          <input type="date" name="fecha_servicio" required>
+        </div>
+        <div>
+          <small style="display:block;">Próximo Mant.</small>
+          <input type="date" name="proximo_mant" required>
+        </div>
+        <select name="nuevo_estado">
+          <option value="Disponible">Estado tras servicio: Disponible</option>
+          <option value="En Mantenimiento">En Mantenimiento</option>
+          <option value="Fuera de Servicio">Fuera de Servicio</option>
+        </select>
+        <input type="text" name="descripcion" placeholder="Descripción del servicio realizado" required style="flex:1; min-width:260px;">
+        <button type="submit" class="btn btn-success">Registrar y Emitir Certificado</button>
+      </form>
+    </div>
+
+    <!-- Inventario de Equipos (Visible para Admin y Laboratorista) -->
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+        <h3>Disponibilidad de Equipos por Sucursal y Certificados</h3>
+        <input type="text" id="buscador-equipos" placeholder="Buscar equipo, marca, serie o sucursal..." style="width:320px;">
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Equipo</th>
+            <th>Marca / Modelo</th>
+            <th>Núm. Serie</th>
+            <th>Sucursal</th>
+            <th>Condición de Uso</th>
+            <th>Último / Próximo Mant.</th>
+            <th>Certificado</th>
+          </tr>
+        </thead>
+        <tbody id="tbody-equipos"></tbody>
+      </table>
+    </div>
+
+    <!-- Bitácora de Mantenimientos -->
+    <div class="card">
+      <h3>Historial de Mantenimientos Realizados</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Folio</th>
+            <th>Equipo (Serie)</th>
+            <th>Sucursal</th>
+            <th>Tipo</th>
+            <th>Fecha Servicio</th>
+            <th>Próximo Mant.</th>
+            <th>Técnico / Detalle</th>
+          </tr>
+        </thead>
+        <tbody id="tbody-historial-mant"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script src="navegacion.js"></script>
+  <script>
+    let equiposCache = [];
+
+    async function cargarEquipos() {
+      const res = await fetch('/api/equipos');
+      if (!res.ok) return;
+      const data = await res.json();
+      equiposCache = data.equipos;
+
+      const sel = document.getElementById('select-equipo-mant');
+      if (sel) {
+        sel.innerHTML = data.equipos.map(e =>
+          `<option value="${e.id_equipo}">${e.nombre_equipo} - ${e.num_serie} (${e.sucursal})</option>`
+        ).join('');
+      }
+
+      renderizarEquipos(equiposCache);
+
+      document.getElementById('tbody-historial-mant').innerHTML = data.historial.map(m => `
+        <tr>
+          <td><strong>${m.folio_certificado}</strong></td>
+          <td>${m.nombre_equipo} (${m.num_serie})</td>
+          <td>${m.sucursal}</td>
+          <td>${m.tipo_mant}</td>
+          <td>${new Date(m.fecha_servicio).toLocaleDateString()}</td>
+          <td>${new Date(m.proximo_mant).toLocaleDateString()}</td>
+          <td><strong>${m.tecnico_responsable}</strong><br><small>${m.descripcion}</small></td>
+        </tr>
+      `).join('');
+    }
+
+    function renderizarEquipos(lista) {
+      document.getElementById('tbody-equipos').innerHTML = lista.map(e => {
+        const apto = e.estado === 'Disponible' && new Date(e.proximo_mant) >= new Date();
+        return `
+          <tr>
+            <td><strong>${e.nombre_equipo}</strong></td>
+            <td>${e.marca} ${e.modelo}</td>
+            <td><code>${e.num_serie}</code></td>
+            <td>${e.sucursal}</td>
+            <td class="${apto ? 'texto-ok' : 'texto-critico'}">
+              ${apto ? 'Disponible y en condiciones' : e.estado}
+            </td>
+            <td>
+              Último: ${e.ultimo_mant ? new Date(e.ultimo_mant).toLocaleDateString() : 'N/A'}<br>
+              <strong>Próximo: ${new Date(e.proximo_mant).toLocaleDateString()}</strong>
+            </td>
+            <td>
+              <a href="/api/equipos/certificado/${e.id_equipo}" target="_blank" class="btn btn-primary" style="padding:5px 10px; font-size:0.82rem;">Descargar Certificado</a>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    document.getElementById('buscador-equipos').addEventListener('keyup', (e) => {
+      const q = e.target.value.toLowerCase();
+      renderizarEquipos(equiposCache.filter(eq =>
+        eq.nombre_equipo.toLowerCase().includes(q) ||
+        eq.marca.toLowerCase().includes(q) ||
+        eq.modelo.toLowerCase().includes(q) ||
+        eq.num_serie.toLowerCase().includes(q) ||
+        eq.sucursal.toLowerCase().includes(q)
+      ));
+    });
+
+    document.getElementById('form-nuevo-equipo').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const datos = Object.fromEntries(new FormData(e.target));
+      const res = await fetch('/api/equipos', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(datos)
+      });
+      const json = await res.json();
+      if (res.ok) {
+        mostrarMensaje('exito', json.mensaje);
+        e.target.reset();
+        cargarEquipos();
+      } else {
+        mostrarMensaje('error', json.error);
+      }
+    });
+
+    document.getElementById('form-mantenimiento').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const datos = Object.fromEntries(new FormData(e.target));
+      const res = await fetch('/api/mantenimientos', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(datos)
+      });
+      const json = await res.json();
+      if (res.ok) {
+        mostrarMensaje('exito', json.mensaje);
+        e.target.reset();
+        cargarEquipos();
+      } else {
+        mostrarMensaje('error', json.error);
+      }
+    });
+
+    document.addEventListener('DOMContentLoaded', cargarEquipos);
+  </script>
+</body>
+</html>

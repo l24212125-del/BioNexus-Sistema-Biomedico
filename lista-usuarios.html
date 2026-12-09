@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Lista de Usuarios - BioLabControl</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="navbar-container"></div>
+
+  <div class="container">
+    <div id="caja-mensaje" class="alerta-banner"></div>
+
+    <div class="card">
+      <h3>Usuarios Registrados en el Sistema</h3>
+      <table>
+        <thead>
+          <tr><th>ID</th><th>Nombre</th><th>Correo</th><th>Rol</th><th>Fecha Registro</th><th>Acción</th></tr>
+        </thead>
+        <tbody id="tbody-usuarios"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script src="navegacion.js"></script>
+  <script>
+    async function cargarUsuarios() {
+      const res = await fetch('/api/usuarios');
+      if (!res.ok) return;
+      const lista = await res.json();
+      document.getElementById('tbody-usuarios').innerHTML = lista.map(u => `
+        <tr>
+          <td>${u.id_usuario}</td>
+          <td>${u.nombre}</td>
+          <td>${u.correo}</td>
+          <td><strong>${u.rol.toUpperCase()}</strong></td>
+          <td>${new Date(u.creado_en).toLocaleString()}</td>
+          <td>
+            <button onclick="borrarUsuario(${u.id_usuario})" class="btn btn-danger" style="padding: 5px 10px;">Eliminar</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    async function borrarUsuario(id) {
+      if (!confirm('¿Eliminar este usuario?')) return;
+      const res = await fetch(`/api/usuarios/${id}`, { method: 'DELETE' });
+      const json = await res.json();
+      if (res.ok) {
+        mostrarMensaje('exito', json.mensaje);
+        cargarUsuarios();
+      } else {
+        mostrarMensaje('error', json.error);
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', cargarUsuarios);
+  </script>
+</body>
+</html>

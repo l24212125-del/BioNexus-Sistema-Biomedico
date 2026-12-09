@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Panel General - BioNexus</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="navbar-container"></div>
+
+  <div class="container">
+    <div id="caja-mensaje" class="alerta-banner"></div>
+
+    <!-- Tarjetas de Stock por Área Clínica -->
+    <div class="grid-cards" id="contenedor-areas"></div>
+
+    <!-- Alertas de Caducidad (VIEW SQL) -->
+    <div class="card">
+      <h3>Alertas de Caducidad Próxima (Criterio PEPS)</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Código Lote</th>
+            <th>Reactivo</th>
+            <th>Pruebas Disponibles</th>
+            <th>Fecha Caducidad</th>
+            <th>Estado</th>
+          </tr>
+        </thead>
+        <tbody id="tbody-alertas"></tbody>
+      </table>
+    </div>
+
+    <!-- Lotes de Alto Consumo (SUBCONSULTA SQL) -->
+    <div class="card">
+      <h3>Lotes con Alto Consumo Operativo</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Código Lote</th>
+            <th>Prueba Clínica</th>
+            <th>Pruebas Restantes</th>
+          </tr>
+        </thead>
+        <tbody id="tbody-alto-consumo"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script src="navegacion.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', async () => {
+      const res = await fetch('/api/dashboard');
+      if (!res.ok) return;
+      const data = await res.json();
+
+      // 1. Renderizar tarjetas por área
+      const contAreas = document.getElementById('contenedor-areas');
+      if (data.areas.length === 0) {
+        contAreas.innerHTML = '<div class="stat-card"><h4>Inventario</h4><div class="numero">0</div><p>Sin áreas registradas aún</p></div>';
+      } else {
+        contAreas.innerHTML = data.areas.map(a => `
+          <div class="stat-card">
+            <h4>${a.area_clinica}</h4>
+            <div class="numero">${a.stock_total}</div>
+            <p>${a.total_lotes} lote(s) activos</p>
+          </div>
+        `).join('');
+      }
+
+      // 2. Renderizar alertas de caducidad
+      const tbodyAlertas = document.getElementById('tbody-alertas');
+      tbodyAlertas.innerHTML = data.alertas.length === 0
+        ? '<tr><td colspan="5">No hay lotes próximos a caducar en los próximos 30 días.</td></tr>'
+        : data.alertas.map(al => `
+          <tr>
+            <td><strong>${al.codigo_lote}</strong></td>
+            <td>${al.nombre_prueba}</td>
+            <td>${al.pruebas_disponibles}</td>
+            <td>${new Date(al.fecha_caducidad).toLocaleDateString()}</td>
+            <td class="${al.dias_restantes <= 7 ? 'texto-critico' : 'texto-ok'}">
+              ${al.dias_restantes < 0 ? 'CADUCADO' : `Vence en ${al.dias_restantes} días`}
+            </td>
+          </tr>
+        `).join('');
+
+      // 3. Renderizar alto consumo
+      const tbodyConsumo = document.getElementById('tbody-alto-consumo');
+      tbodyConsumo.innerHTML = data.altoConsumo.length === 0
+        ? '<tr><td colspan="3">Aún no se registran corridas analíticas.</td></tr>'
+        : data.altoConsumo.map(c => `
+          <tr>
+            <td><strong>${c.codigo_lote}</strong></td>
+            <td>${c.nombre_prueba}</td>
+            <td>${c.pruebas_disponibles}</td>
+          </tr>
+        `).join('');
+    });
+  </script>
+</body>
+</html>

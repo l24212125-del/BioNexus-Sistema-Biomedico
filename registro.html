@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Registrar Usuario - BioNexus</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="navbar-container"></div>
+
+  <div class="container">
+    <div id="caja-mensaje" class="alerta-banner"></div>
+
+    <div class="card" style="max-width: 550px; margin: 0 auto;">
+      <h3>Registrar Usuario en BioNexus</h3>
+      <form id="form-registro" style="display: flex; flex-direction: column; gap: 12px;">
+        <input type="text" name="nombre" placeholder="Nombre completo (ej. QFB. Ana Torres)" required>
+        <input type="email" name="correo" placeholder="Correo electrónico" required>
+        <input type="password" name="password" placeholder="Contraseña" required>
+        <select name="rol" required>
+          <option value="laboratorista">Laboratorista (Panel, Inventario y Corridas)</option>
+          <option value="cliente">Cliente (Consulta de Catálogo y Certificados)</option>
+          <option value="admin">Administrador (Acceso Total)</option>
+        </select>
+        <button type="submit" class="btn btn-primary">Crear Cuenta</button>
+      </form>
+    </div>
+  </div>
+
+  <script src="navegacion.js"></script>
+  <script>
+    document.getElementById('form-registro').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const datos = Object.fromEntries(new FormData(e.target));
+      const res = await fetch('/api/usuarios', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(datos)
+      });
+      const json = await res.json();
+      if (res.ok) {
+        mostrarMensaje('exito', json.mensaje);
+        e.target.reset();
+      } else {
+        mostrarMensaje('error', json.error);
+      }
+    });
+  </script>
+</body>
+</html>
