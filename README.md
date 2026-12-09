@@ -19,3 +19,14 @@ Aplicación web integral para la administración de estudios clínicos, resultad
    git clone [https://github.com/l24212125-del/BioNexus-Sistema-Biomedico.git](https://github.com/l24212125-del/BioNexus-Sistema-Biomedico.git)
    cd BioNexus-Sistema-Biomedico
    npm install
+
+-Configurar variables de entorno:
+Crea un archivo .env en la raíz del proyecto con los parámetros de conexión:
+
+Fragmento de código
+PORT=3000
+DB_HOST=localhost
+DB_USER=bionexus_app
+DB_PASSWORD=tu_contraseña
+DB_NAME=biolabcontrol_db
+JWT_SECRET=tu_clave_secreta
